@@ -12,6 +12,7 @@ import AllweoneText from "@/components/globals/allweone-logo";
 import { Button } from "@/components/ui/button";
 import * as motion from "framer-motion/client";
 import { ExportButton } from "./buttons/ExportButton";
+import { ExportPDFButton } from "./buttons/ExportPDFButton";
 import { PresentButton } from "./buttons/PresentButton";
 import { SaveStatus } from "./buttons/SaveStatus";
 import { ShareButton } from "./buttons/ShareButton";
@@ -76,7 +77,7 @@ export default function PresentationHeader({ title }: PresentationHeaderProps) {
       {/* Left section with breadcrumb navigation */}
       <div className="flex items-center gap-2">
         <Link
-          href="/presentations"
+          href="/presentation"
           className="text-muted-foreground hover:text-foreground"
         >
           <Brain className="h-5 w-5"></Brain>
@@ -92,9 +93,12 @@ export default function PresentationHeader({ title }: PresentationHeaderProps) {
 
         {/* Theme selector moved to right editor panel */}
 
-        {/* Export button - Only in presentation page, not outline or present mode */}
+        {/* Export buttons - Only in presentation page, not outline or present mode */}
         {isPresentationPage && !isPresenting && (
-          <ExportButton presentationId={currentPresentationId ?? ""} />
+          <>
+            <ExportButton presentationId={currentPresentationId ?? ""} />
+            <ExportPDFButton presentationId={currentPresentationId ?? ""} />
+          </>
         )}
 
         {/* Share button - Only in presentation page, not outline */}

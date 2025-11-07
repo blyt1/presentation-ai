@@ -26,7 +26,12 @@ export function modelPicker(
     return lmstudio(modelId) as unknown as LanguageModelV1;
   }
 
-  // Default to OpenAI
+  // Default to OpenAI - but check if API key is available
+  if (!process.env.OPENAI_API_KEY) {
+    throw new Error(
+      "OPENAI_API_KEY is required when using OpenAI models. Please set it in your .env file or use a local model (Ollama/LM Studio).",
+    );
+  }
   const openai = createOpenAI();
   return openai("gpt-4o-mini") as unknown as LanguageModelV1;
 }

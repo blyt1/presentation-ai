@@ -7,7 +7,10 @@ import { db } from "@/server/db";
 import Together from "together-ai";
 import { UTFile } from "uploadthing/server";
 
-const together = new Together({ apiKey: env.TOGETHER_AI_API_KEY });
+// Only initialize Together if API key is available
+const together = env.TOGETHER_AI_API_KEY
+  ? new Together({ apiKey: env.TOGETHER_AI_API_KEY })
+  : null;
 
 export type ImageModelList =
   | "black-forest-labs/FLUX1.1-pro"
@@ -29,6 +32,14 @@ export async function generateImageAction(
   }
 
   try {
+    if (!together) {
+      return {
+        success: false,
+        error:
+          "TOGETHER_AI_API_KEY is not configured. Please set it in your .env file to use AI image generation.",
+      };
+    }
+
     console.log(`Generating image with model: ${model}`);
 
     // Generate the image using Together AI
