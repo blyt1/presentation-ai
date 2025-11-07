@@ -49,18 +49,20 @@ export function ExportPDFButton({
       const slideWidth = 960;
       const slideHeight = 540;
 
+      // Fixed canvas dimensions for consistent aspect ratio (16:9)
+      // Using higher resolution for better text quality
+      const canvasWidth = 1920;
+      const canvasHeight = 1080;
+
+      // Ensure all fonts are loaded before starting
+      await document.fonts.ready;
+
       // Capture each slide
       for (let i = 0; i < slides.length; i++) {
-        // Find the slide container - trying multiple selectors
+        // Find the presentation slide element (the actual content)
         let slideElement = document.querySelector(
-          `.slide-container-${i}`,
+          `.slide-wrapper-${i} [data-slide-content="true"]`,
         ) as HTMLElement;
-
-        if (!slideElement) {
-          slideElement = document.querySelector(
-            `.slide-wrapper-${i} [data-slide-content="true"]`,
-          ) as HTMLElement;
-        }
 
         if (!slideElement) {
           slideElement = document.querySelector(
@@ -73,29 +75,98 @@ export function ExportPDFButton({
           continue;
         }
 
-        // Add a small delay to ensure fonts and images are loaded
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        // Get the original dimensions and styles
+        const originalWidth = slideElement.offsetWidth;
+        const originalHeight = slideElement.offsetHeight;
 
-        // Capture the slide as canvas
+        // Add a delay to ensure images and fonts are fully loaded
+        await new Promise((resolve) => setTimeout(resolve, 150));
+
+        // Capture the slide as canvas with fixed dimensions
         const canvas = await html2canvas(slideElement, {
-          scale: 2, // Higher resolution
+          scale: 3, // Higher scale for better text quality
+          width: originalWidth,
+          height: originalHeight,
           useCORS: true,
           allowTaint: true,
           backgroundColor: null,
           logging: false,
-          onclone: (clonedDoc) => {
-            // Ensure all fonts are loaded in the cloned document
-            const clonedElement = clonedDoc.querySelector(
-              `.slide-container-${i}`,
-            ) as HTMLElement;
-            if (clonedElement) {
-              clonedElement.style.transform = "none";
-            }
+          windowWidth: canvasWidth,
+          windowHeight: canvasHeight,
+          onclone: (clonedDoc, clonedElement) => {
+            // Reset any transforms that might affect rendering
+            clonedElement.style.transform = "none";
+            clonedElement.style.transition = "none";
+            
+            // Ensure text renders crisply
+            (clonedElement.style as any).webkitFontSmoothing = "antialiased";
+            (clonedElement.style as any).fontSmooth = "always";
+            
+            // Fix gradient text rendering - replace with solid colors
+            const headingElements = clonedElement.querySelectorAll(
+              ".presentation-heading, h1, h2, h3, h4, h5, h6",
+            );
+            headingElements.forEach((heading) => {
+              const el = heading as HTMLElement;
+              // Remove gradient background and transparency
+              el.style.background = "none";
+              el.style.backgroundImage = "none";
+              (el.style as any).webkitBackgroundClip = "unset";
+              (el.style as any).backgroundClip = "unset";
+              (el.style as any).webkitTextFillColor = "unset";
+              
+              // Set solid color - use primary color from CSS variable or default
+              const primaryColor =
+                getComputedStyle(el)
+                  .getPropertyValue("--presentation-primary")
+                  .trim() || "#3b82f6";
+              el.style.color = primaryColor;
+            });
+            
+            // Force font loading in cloned document
+            const allTextElements = clonedElement.querySelectorAll("*");
+            allTextElements.forEach((el) => {
+              const element = el as HTMLElement;
+              const computedStyle = window.getComputedStyle(element);
+              // Trigger font loading by accessing font properties
+              element.style.fontFamily = computedStyle.fontFamily;
+              element.style.fontSize = computedStyle.fontSize;
+              element.style.fontWeight = computedStyle.fontWeight;
+            });
           },
         });
 
-        // Convert canvas to PNG data
-        const imgData = canvas.toDataURL("image/png");
+        // Create a temporary canvas with fixed 16:9 aspect ratio
+        const fixedCanvas = document.createElement("canvas");
+        fixedCanvas.width = canvasWidth;
+        fixedCanvas.height = canvasHeight;
+        const ctx = fixedCanvas.getContext("2d");
+
+        if (ctx) {
+          // Calculate scaling to fill the fixed canvas while maintaining aspect ratio
+          const scaleX = canvasWidth / canvas.width;
+          const scaleY = canvasHeight / canvas.height;
+          const scale = Math.max(scaleX, scaleY); // Use max to fill completely
+
+          const scaledWidth = canvas.width * scale;
+          const scaledHeight = canvas.height * scale;
+
+          // Center the image
+          const x = (canvasWidth - scaledWidth) / 2;
+          const y = (canvasHeight - scaledHeight) / 2;
+
+          // Fill background with white (or transparent if slide has transparency)
+          const bgColor =
+            slideElement.style.backgroundColor || "rgb(255, 255, 255)";
+          ctx.fillStyle = bgColor;
+          ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+          // Draw the captured slide centered on the fixed canvas
+          ctx.drawImage(canvas, x, y, scaledWidth, scaledHeight);
+        }
+
+        // Convert the fixed canvas to PNG data
+        const imgData = fixedCanvas.toDataURL("image/png", 1.0);
         const imgBytes = Uint8Array.from(
           atob(imgData.split(",")[1]!),
           (c) => c.charCodeAt(0),
@@ -107,21 +178,12 @@ export function ExportPDFButton({
         // Add a new page with the slide dimensions
         const page = pdfDoc.addPage([slideWidth, slideHeight]);
 
-        // Get image dimensions and scale to fit the page
-        const { width, height } = image.scale(1);
-        const scale = Math.min(slideWidth / width, slideHeight / height);
-
-        // Center the image on the page
-        const scaledWidth = width * scale;
-        const scaledHeight = height * scale;
-        const x = (slideWidth - scaledWidth) / 2;
-        const y = (slideHeight - scaledHeight) / 2;
-
+        // Draw the image to fill the entire page (no scaling needed since we pre-sized it)
         page.drawImage(image, {
-          x,
-          y,
-          width: scaledWidth,
-          height: scaledHeight,
+          x: 0,
+          y: 0,
+          width: slideWidth,
+          height: slideHeight,
         });
       }
 
